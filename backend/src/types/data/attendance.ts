@@ -32,10 +32,20 @@ export type attendanceItem = {
 }
 
 export type attendanceRes = {
-  semesterId?: string,
-  attendance?: attendanceItem[],
-  error?: string,
+    semesterId?: string,
+    attendance?: attendanceItem[],
+    BioMetricData?: BioMetricItem[],
+    error?: string,
 }
+
+export type BioMetricItem = {
+    date: string;
+    biometric: {
+        venue: string;
+        time: string;
+        status: string;
+    }[];
+};
 
 type ODEntry = {
   title: string;

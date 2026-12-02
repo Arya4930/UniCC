@@ -6,14 +6,16 @@ import config from '../../../../config.json';
 import NoContentFound from "../NoContentFound";
 import OverallAttendancePredictor from "./overallAttendancePredictor";
 import { Button } from "@/components/ui/button";
-import { X, BadgeQuestionMark, Calendar } from "lucide-react";
+import { X, BadgeQuestionMark, Calendar, FingerprintIcon } from "lucide-react";
 import TimetableGrid from "./TimetableGrid";
+import type { BioMetricItem } from "../../../types/data/attendance";
 
 export default function AttendanceTabs({ data, activeDay, setActiveDay, calendars, decimalValues }) {
   const days = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"];
   const [expandedIdx, setExpandedIdx] = useState(null);
   const [showPredictor, setShowPredictor] = useState(false);
   const [showTimetable, setShowTimetable] = useState(false);
+  const [showBiometric, setShowBiometric] = useState(false);
   const slotMap = config.slotMap;
 
   const dayCardsMap = {};
@@ -142,16 +144,16 @@ export default function AttendanceTabs({ data, activeDay, setActiveDay, calendar
       }
       return e.event.toLowerCase().includes(searchQuery.toLowerCase());
     });
-    
+
     return ev ? ev.formattedDate : null;
   };
 
   const impDates = {
-    cat1Date: findEventDate(/cat[\s\-]*(1|I)\b/i), 
+    cat1Date: findEventDate(/cat[\s\-]*(1|I)\b/i),
     cat2Date: findEventDate(/cat[\s\-]*(2|II)\b/i),
-    lidLabDate: findEventDate(/lid.*lab/i), 
-    lidTheoryDate: findEventDate(/lid.*theory/i), 
-    midsemStart: findEventDate(/mid\s*term|midsem/i), 
+    lidLabDate: findEventDate(/lid.*lab/i),
+    lidTheoryDate: findEventDate(/lid.*theory/i),
+    midsemStart: findEventDate(/mid\s*term|midsem/i),
   };
 
   if (daysWithClasses.length === 0) return <NoContentFound />;
@@ -207,6 +209,15 @@ export default function AttendanceTabs({ data, activeDay, setActiveDay, calendar
           </div>
         ))}
       </div>
+      <div className="flex justify-center mb-4">
+        <button
+          onClick={() => setShowBiometric(true)}
+          className="w-80 inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium transition-colors"
+        >
+          <FingerprintIcon className="w-4 h-4 shrink-0" />
+          <span>Show Biometric Data</span>
+        </button>
+      </div>
 
       {showPredictor && (
         <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex justify-center items-center">
@@ -245,6 +256,105 @@ export default function AttendanceTabs({ data, activeDay, setActiveDay, calendar
           </div>
         </div>
       )}
+      {showBiometric && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex justify-center items-center">
+          <div className="relative w-[95%] max-h-[95vh] overflow-y-auto bg-gray-100 dark:bg-slate-800 midnight:bg-black rounded-2xl shadow-2xl p-5">
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => setShowBiometric(false)}
+              className="absolute top-3 right-3 hover:bg-gray-200 dark:hover:bg-slate-700 midnight:hover:bg-gray-900"
+            >
+              <X size={22} className="text-gray-700 dark:text-gray-200 midnight:text-gray-200" />
+            </Button>
+
+            <BiometricData biometricData={data.BioMetricData} />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function BiometricData({ biometricData }: { biometricData: BioMetricItem[] }) {
+  useEffect(() => {
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = "";
+    };
+  }, []);
+
+  if (!biometricData || biometricData.length === 0) {
+    return (
+      <div className="text-center text-gray-700 dark:text-gray-200 midnight:text-gray-200">
+        No biometric data available.
+      </div>
+    );
+  }
+
+  const getStatusColor = (status: string) => {
+    switch (status) {
+      case "Posted":
+        return "text-green-600 dark:text-green-400 midnight:text-green-400";
+
+      case "Student Multiple Punch":
+        return "text-yellow-600 dark:text-yellow-400 midnight:text-yellow-400";
+
+      case "Student Punched Before Faculty Punched":
+        return "text-red-600 dark:text-red-400 midnight:text-red-400";
+
+      case "Punched outside Attendance Hours":
+        return "text-red-600 dark:text-red-400 midnight:text-red-400";
+
+      default:
+        return "text-gray-600 dark:text-gray-400 midnight:text-gray-400";
+    }
+  };
+
+  return (
+    <div className="mt-3 w-full space-y-5">
+      <h2 className="text-lg font-semibold text-gray-800 dark:text-gray-100 midnight:text-gray-100 mb-2">
+        Biometric Attendance ( Last 7 Days )
+      </h2>
+
+      {biometricData.map((day, idx) => (
+        <div key={idx} className="overflow-x-auto">
+          <div className="py-2 font-semibold text-gray-800 bg-gray-200 dark:bg-gray-800 dark:text-gray-100 midnight:bg-black midnight:text-gray-100">
+            {day.date}
+          </div>
+
+          {day.biometric.length === 0 ? (
+            <div className="p-4 text-center text-sm text-gray-500 dark:text-gray-400 midnight:text-gray-400">
+              No punches recorded.
+            </div>
+          ) : (
+            <table data-scrollable className="border-collapse w-full text-center text-sm">
+              <tbody>
+                {day.biometric.map((punch, i) => (
+                  <tr
+                    key={i}
+                    className="text-gray-800 dark:text-gray-200 midnight:text-gray-200"
+                  >
+                    <td className="border border-gray-300 dark:border-gray-700 midnight:border-gray-800 px-3 py-2 font-medium whitespace-nowrap">
+                      {punch.venue}
+                    </td>
+
+                    <td className="border border-gray-300 dark:border-gray-700 midnight:border-gray-800 px-3 py-2">
+                      {punch.time}
+                    </td>
+
+                    <td className="border border-gray-300 dark:border-gray-700 midnight:border-gray-800 px-3 py-2">
+                      <span className={getStatusColor(punch.status)}>
+                        {punch.status}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      ))}
     </div>
   );
 }

@@ -4,7 +4,7 @@ import * as cheerio from "cheerio";
 import { URLSearchParams } from "url";
 import fetchTimetable from "./fetchTimeTable";
 import { RequestBody } from "../types/custom";
-import { attendanceItem, courseItem } from "../types/data/attendance";
+import type { attendanceItem, courseItem, BioMetricItem } from "../types/data/attendance";
 import type { Router } from "express";
 import { getMarks } from "./marks";
 import { fetchClassStatistics } from "../lib/addClassData";
@@ -309,7 +309,66 @@ router.post("/", async (req: Request, res: Response) => {
             mergedAttendance.map(fetchDetail)
         );
 
-        return res.status(200).json({ attRes: { semester: semesterId, attendance: detailedAttendance }, marksRes: marksRes });
+        const BioMetricData: BioMetricItem[] = [];
+
+        for (let i = 0; i < 7; i++) {
+            const date = new Date();
+            date.setDate(date.getDate() - i);
+
+            const fromDate = date.toLocaleDateString("en-GB", {
+                day: "2-digit",
+                month: "short",
+                year: "numeric"
+            }).replace(/ /g, "-");
+
+            const bioRes = await client.post(
+                "/vtop/getStudViewBioList",
+                new URLSearchParams({
+                    authorizedID: String(authorizedID),
+                    fromDate,
+                    _csrf: String(csrf),
+                    x: Date.now().toString(),
+                }).toString(),
+                {
+                    headers: {
+                        Cookie: cookieHeader,
+                        "Content-Type": "application/x-www-form-urlencoded",
+                        Referer: "https://vtopcc.vit.ac.in/vtop/open/page",
+                    },
+                    maxRedirects: 0,
+                    validateStatus: (s) => s < 400 || s === 302,
+                }
+            );
+
+            const $$$bio = cheerio.load(bioRes.data);
+            const biometric: BioMetricItem["biometric"] = [];
+
+            $$$bio("table.table-bordered tr").each((i, el) => {
+                const cells = $$$bio(el)
+                    .find("td")
+                    .map((_, td) => $$$bio(td).text().trim())
+                    .get();
+
+                if (cells.length !== 4 || i === 0) return;
+
+                const [_, venue, time, status] = cells;
+                if (!venue || !time || !status) return;
+
+                biometric.push({
+                    venue,
+                    time,
+                    status
+                });
+            });
+
+            if (biometric.length > 0) {
+                BioMetricData.push({
+                    date: fromDate,
+                    biometric
+                });
+            }
+        }
+        return res.status(200).json({ attRes: { semester: semesterId, attendance: detailedAttendance, BioMetricData: BioMetricData }, marksRes: marksRes });
     } catch (err: any) {
         console.error(err);
         return res.status(500).json({ error: err.message });
