@@ -385,7 +385,6 @@ router.get("/marks", async (req: Request, res: Response) => {
         }
         return res.status(200).json(stats);
     } catch (err: any) {
-        console.error(err);
         return res.status(500).json({ error: err.message });
     }
 });
