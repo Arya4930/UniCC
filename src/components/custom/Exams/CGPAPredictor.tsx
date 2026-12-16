@@ -11,7 +11,11 @@ const gradePointMap = {
     D: 6,
     E: 5,
     F: 0,
-    N: 0
+    N: 0,
+    N1: 0,
+    N2: 0,
+    N3: 0,
+    N4: 0
 };
 
 export default function CGPAPredictor({ data, attendance, CGPA }) {
@@ -34,7 +38,6 @@ export default function CGPAPredictor({ data, attendance, CGPA }) {
         return pool;
     }, {});
 
-    const getGradePoint = (grade) => gradePointMap[grade] ?? 9;
     const getNumberInputValue = (value) => {
         const parsedValue = Number(value);
         return Number.isFinite(parsedValue) && parsedValue > 0 ? parsedValue : 0;
@@ -43,6 +46,9 @@ export default function CGPAPredictor({ data, attendance, CGPA }) {
     const currentCgpa = Number(CGPA?.cgpa) || 0;
     const currentCredits = Number(CGPA?.creditsEarned) || 0;
     const SemestersCompleted = Object.values(data?.grades || {}).filter(Boolean).length;
+
+    const getGradePoint = (grade) => gradePointMap[grade] ?? 9;
+    const isFailGrade = (grade) => grade === "F" || grade?.startsWith("N");
 
     const predictedSemesterCreditPoints = curr.reduce((sum, course, idx) => {
         const key = `${course.courseCode}-${idx}`;
@@ -58,7 +64,7 @@ export default function CGPAPredictor({ data, attendance, CGPA }) {
         const selectedGrade = predictedGrades[key] || matchedGrade || "A";
         const selectedGradePoint = getGradePoint(selectedGrade);
 
-        if (matchedGrade) {
+        if (matchedGrade && !isFailGrade(matchedGrade)) {
             const matchedGradePoint = getGradePoint(matchedGrade);
             return sum + (course.credits || 0) * (selectedGradePoint - matchedGradePoint);
         }
@@ -66,27 +72,46 @@ export default function CGPAPredictor({ data, attendance, CGPA }) {
         return sum + (course.credits || 0) * selectedGradePoint;
     }, 0);
 
-    const predictedAddedCredits = curr.reduce((sum, course) => {
+    const predictedAddedCredits = curr.reduce((sum, course, idx) => {
+        const key = `${course.courseCode}-${idx}`;
         const matchedGrade = gradePool[normalizeCourseCode(course.courseCode)];
-        if (matchedGrade) {
-            return sum;
-        }
+        const selectedGrade = predictedGrades[key] || matchedGrade || "A";
+
+        if (matchedGrade && !isFailGrade(matchedGrade)) return sum;
+
+        if (isFailGrade(selectedGrade)) return sum;
 
         return sum + (course.credits || 0);
     }, 0);
+
+    const predictedCgpaAddedCredits = curr.reduce((sum, course, idx) => {
+        const key = `${course.courseCode}-${idx}`;
+        const matchedGrade = gradePool[normalizeCourseCode(course.courseCode)];
+        const selectedGrade = predictedGrades[key] || matchedGrade || "A";
+
+        if (matchedGrade && !isFailGrade(matchedGrade)) return sum;
+
+        if (matchedGrade && isFailGrade(matchedGrade) && isFailGrade(selectedGrade)) return sum;
+
+        return sum + (course.credits || 0);
+    }, 0);
+
     const extraSemesterCredits = extraSemesters.reduce((sum, semester) => sum + getNumberInputValue(semester.credits), 0);
+    const predictedTotalCredits = currentCredits + predictedAddedCredits + extraSemesterCredits;      // earned, shown in the card
     const extraSemesterCreditPoints = extraSemesters.reduce((sum, semester) => {
         const credits = getNumberInputValue(semester.credits);
         const gpa = getNumberInputValue(semester.gpa);
         return sum + (credits * gpa);
     }, 0);
-    const predictedSemesterCredits = curr.reduce((sum, course) => sum + (course.credits || 0), 0);
-    const predictedTotalCredits = currentCredits + predictedAddedCredits + extraSemesterCredits;
-    const predictedCgpa = predictedTotalCredits > 0
-        ? ((currentCgpa * currentCredits) + predictedCreditPoints + extraSemesterCreditPoints) / predictedTotalCredits
-        : 0;
+    const predictedSemesterCredits = curr.reduce((sum, course) => sum + (course.credits || 0), 0)
     const predictedGpa = predictedSemesterCredits > 0
         ? predictedSemesterCreditPoints / predictedSemesterCredits
+        : 0;
+
+    const predictedCgpaCredits = currentCredits + predictedCgpaAddedCredits + extraSemesterCredits;   // CGPA denominator
+
+    const predictedCgpa = predictedCgpaCredits > 0
+        ? ((currentCgpa * currentCredits) + predictedCreditPoints + extraSemesterCreditPoints) / predictedCgpaCredits
         : 0;
 
     const handleAddSemester = () => {
@@ -276,6 +301,10 @@ export default function CGPAPredictor({ data, attendance, CGPA }) {
                                     <option value="E">E (5)</option>
                                     <option value="F">F (0)</option>
                                     <option value="N">N (0)</option>
+                                    <option value="N1">N1 (0)</option>
+                                    <option value="N2">N2 (0)</option>
+                                    <option value="N3">N3 (0)</option>
+                                    <option value="N4">N4 (0)</option>
                                 </select>
                             </div>
                             {matchedGrade && !predictedGrades[key] && (
