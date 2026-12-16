@@ -252,14 +252,22 @@ router.post("/", async (req: Request, res: Response) => {
                     const courseId =
                         onclick?.match(/getGradeViewDetails\('([^']+)'\)/)?.[1] || null;
 
+
+                    const style = $$(row).attr("style") ?? "";
+
+                    const excludedFromCgpa =
+                        /background-color\s*:\s*#c0d8c0\b/i.test(style);
+
                     grades.push({
                         slNo: cols.eq(0).text().trim(),
                         courseCode: cols.eq(1).text().trim(),
                         courseTitle: cols.eq(2).text().trim(),
                         courseType: cols.eq(3).text().trim(),
+                        credits: cols.eq(7).text().trim(),
                         grandTotal: cols.eq(9).text().trim(),
                         grade: cols.eq(10).text().trim(),
                         courseId,
+                        graded: !excludedFromCgpa,
                     });
                 });
 
@@ -277,7 +285,7 @@ router.post("/", async (req: Request, res: Response) => {
         const output: GradeResultsMap = {};
         semesters.forEach((semId, i) => {
             const res = resultsArray[i] ?? null;
-            output[semId] = res;
+            if(res) output[semId] = res;
         });
 
         return res.status(200).json({ grades: output });

@@ -21,98 +21,121 @@ const gradePointMap = {
 export default function CGPAPredictor({ data, attendance, CGPA }) {
     const [predictedGrades, setPredictedGrades] = useState({});
     const [extraSemesters, setExtraSemesters] = useState<Array<{ id: number; credits: string; gpa: string }>>([]);
+    const [showGradedCredits, setShowGradedCredits] = useState(false);
 
-    const curr = attendance.filter((a) => (a.category !== "Non-graded Core Requirement" && a.courseTitle !== "")).map(a => ({
+    const curr = attendance.filter((a) => a.courseTitle !== "").map((a) => ({
         courseCode: normalizeCourseCode(a.courseCode),
         courseTitle: a.courseTitle,
-        credits: parseFloat(a.credits)
+        credits: parseFloat(a.credits) || 0,
+        graded: a.category !== "Non-graded Core Requirement"
     }));
 
-    const allSemesterGrades = Object.values(data.grades) as Array<{ grades?: Array<{ courseCode?: string; grade?: string }> }>;
+    const allSemesterGrades = Object.values(data?.grades || {}) as Array<{
+        grades?: Array<{ courseCode?: string; grade?: string; graded?: boolean; credits?: string | number }>
+    } | null>;
 
-    const gradePool = allSemesterGrades.flatMap((semester) => semester?.grades || []).reduce((pool, course) => {
-        const normalizedCode = normalizeCourseCode(course?.courseCode);
-        if (normalizedCode) {
-            pool[normalizedCode] = course?.grade;
-        }
-        return pool;
-    }, {});
+    if (allSemesterGrades.some((semester) => !semester?.grades?.every((course) => course.courseCode && course.graded !== undefined && course.credits !== undefined))) {
+        return (
+            <div className="flex items-center justify-center text-center">
+                <p className="text-sm text-red-500">
+                    CGPA predictor has changed, please reload "Academic Credits" for new data/fields to access predictor again
+                </p>
+            </div>
+        );
+    }
 
     const getNumberInputValue = (value) => {
         const parsedValue = Number(value);
         return Number.isFinite(parsedValue) && parsedValue > 0 ? parsedValue : 0;
     };
 
-    const currentCgpa = Number(CGPA?.cgpa) || 0;
-    const currentCredits = Number(CGPA?.creditsEarned) || 0;
+    const isFailGrade = (grade) => grade === "F" || grade?.startsWith("N");
+    const toOption = (grade) => isFailGrade(grade) ? "F" : grade;
+    const isGraded = (grade) => gradePointMap[grade] !== undefined; // counts towards GPA
+    const isEarned = (grade) => grade === "P" || (isGraded(grade) && !isFailGrade(grade));
+    const getGradePoint = (grade) => gradePointMap[grade] ?? 0;
+    const getRank = (grade) => isEarned(grade) ? 1 + getGradePoint(grade) : 0;
+
+    // What a single course adds to each total
+    const getContribution = (grade, credits) => ({
+        earned: isEarned(grade) ? credits : 0,
+        graded: isGraded(grade) ? credits : 0,      // includes failed credits
+        points: credits * getGradePoint(grade)
+    });
+
+    const history = allSemesterGrades
+        .flatMap((semester) => semester?.grades || [])
+        .reduce((pool, course) => {
+            const code = normalizeCourseCode(course.courseCode);
+            const { grade } = course;
+            if (!code || !grade) return pool;
+
+            if (!pool[code] || getRank(grade) >= getRank(pool[code].grade)) {
+                pool[code] = {
+                    grade,
+                    credits: getNumberInputValue(course.credits),
+                    graded: course.graded !== false
+                };
+            }
+            return pool;
+        }, {} as Record<string, { grade: string; credits: number; graded: boolean }>);
+
+    const gradePool = Object.fromEntries(
+        Object.entries(history).map(([code, course]) => [code, course.grade])
+    );
+
+    const current = Object.values(history).reduce((total, course) => {
+        const c = getContribution(course.grade, course.credits);
+        return {
+            earned: total.earned + c.earned,
+            graded: total.graded + c.graded,
+            points: total.points + c.points
+        };
+    }, { earned: 0, graded: 0, points: 0 });
+
+    const currentCredits = current.earned;
+    const currentCgpa = current.graded > 0 ? current.points / current.graded : 0;
     const SemestersCompleted = Object.values(data?.grades || {}).filter(Boolean).length;
 
-    const getGradePoint = (grade) => gradePointMap[grade] ?? 9;
-    const isFailGrade = (grade) => grade === "F" || grade?.startsWith("N");
+    // Apply this semester's courses on top of the history
+    const predicted = { ...current };
+    let semesterPoints = 0;
+    let semesterCredits = 0;
 
-    const predictedSemesterCreditPoints = curr.reduce((sum, course, idx) => {
+    curr.forEach((course, idx) => {
         const key = `${course.courseCode}-${idx}`;
-        const matchedGrade = gradePool[normalizeCourseCode(course.courseCode)];
-        const selectedGrade = predictedGrades[key] || matchedGrade || "A";
-        const gradePoint = getGradePoint(selectedGrade);
-        return sum + (course.credits || 0) * gradePoint;
-    }, 0);
+        const previous = history[course.courseCode];
+        const selectedGrade = predictedGrades[key] || previous?.grade || "A";
+        const credits = course.credits || 0;
+        const next = getContribution(selectedGrade, credits);
 
-    const predictedCreditPoints = curr.reduce((sum, course, idx) => {
-        const key = `${course.courseCode}-${idx}`;
-        const matchedGrade = gradePool[normalizeCourseCode(course.courseCode)];
-        const selectedGrade = predictedGrades[key] || matchedGrade || "A";
-        const selectedGradePoint = getGradePoint(selectedGrade);
+        semesterPoints += next.points;
+        semesterCredits += next.graded;
 
-        if (matchedGrade && !isFailGrade(matchedGrade)) {
-            const matchedGradePoint = getGradePoint(matchedGrade);
-            return sum + (course.credits || 0) * (selectedGradePoint - matchedGradePoint);
+        // Remove the old attempt so the course isn't counted twice
+        if (previous) {
+            const old = getContribution(previous.grade, previous.credits);
+            predicted.earned -= old.earned;
+            predicted.graded -= old.graded;
+            predicted.points -= old.points;
         }
 
-        return sum + (course.credits || 0) * selectedGradePoint;
-    }, 0);
+        predicted.earned += next.earned;
+        predicted.graded += next.graded;
+        predicted.points += next.points;
+    });
 
-    const predictedAddedCredits = curr.reduce((sum, course, idx) => {
-        const key = `${course.courseCode}-${idx}`;
-        const matchedGrade = gradePool[normalizeCourseCode(course.courseCode)];
-        const selectedGrade = predictedGrades[key] || matchedGrade || "A";
-
-        if (matchedGrade && !isFailGrade(matchedGrade)) return sum;
-
-        if (isFailGrade(selectedGrade)) return sum;
-
-        return sum + (course.credits || 0);
-    }, 0);
-
-    const predictedCgpaAddedCredits = curr.reduce((sum, course, idx) => {
-        const key = `${course.courseCode}-${idx}`;
-        const matchedGrade = gradePool[normalizeCourseCode(course.courseCode)];
-        const selectedGrade = predictedGrades[key] || matchedGrade || "A";
-
-        if (matchedGrade && !isFailGrade(matchedGrade)) return sum;
-
-        if (matchedGrade && isFailGrade(matchedGrade) && isFailGrade(selectedGrade)) return sum;
-
-        return sum + (course.credits || 0);
-    }, 0);
-
-    const extraSemesterCredits = extraSemesters.reduce((sum, semester) => sum + getNumberInputValue(semester.credits), 0);
-    const predictedTotalCredits = currentCredits + predictedAddedCredits + extraSemesterCredits;      // earned, shown in the card
-    const extraSemesterCreditPoints = extraSemesters.reduce((sum, semester) => {
+    extraSemesters.forEach((semester) => {
         const credits = getNumberInputValue(semester.credits);
         const gpa = getNumberInputValue(semester.gpa);
-        return sum + (credits * gpa);
-    }, 0);
-    const predictedSemesterCredits = curr.reduce((sum, course) => sum + (course.credits || 0), 0)
-    const predictedGpa = predictedSemesterCredits > 0
-        ? predictedSemesterCreditPoints / predictedSemesterCredits
-        : 0;
+        predicted.earned += credits;
+        predicted.graded += credits;
+        predicted.points += credits * gpa;
+    });
 
-    const predictedCgpaCredits = currentCredits + predictedCgpaAddedCredits + extraSemesterCredits;   // CGPA denominator
-
-    const predictedCgpa = predictedCgpaCredits > 0
-        ? ((currentCgpa * currentCredits) + predictedCreditPoints + extraSemesterCreditPoints) / predictedCgpaCredits
-        : 0;
+    const predictedTotalCredits = predicted.earned;
+    const predictedGpa = semesterCredits > 0 ? semesterPoints / semesterCredits : 0;
+    const predictedCgpa = predicted.graded > 0 ? predicted.points / predicted.graded : 0;
 
     const handleAddSemester = () => {
         setExtraSemesters((prev) => {
@@ -149,14 +172,32 @@ export default function CGPAPredictor({ data, attendance, CGPA }) {
                     <p className="text-xs text-blue-700 dark:text-blue-300">Current CGPA</p>
                     <p className="text-xl font-bold text-blue-800 dark:text-blue-200">{currentCgpa.toFixed(2)}</p>
                 </div>
-                <div className="rounded-lg border border-gray-200 dark:border-slate-700 midnight:border-gray-800 p-3">
-                    <p className="text-xs text-gray-600 dark:text-gray-300 midnight:text-gray-400">Current Credits</p>
-                    <p className="text-xl font-bold text-gray-900 dark:text-gray-100 midnight:text-gray-200">{currentCredits.toFixed(1)}</p>
-                </div>
-                <div className="rounded-lg border border-gray-200 dark:border-slate-700 midnight:border-gray-800 p-3">
-                    <p className="text-xs text-gray-600 dark:text-gray-300 midnight:text-gray-400">Predicted Credits</p>
-                    <p className="text-xl font-bold text-gray-900 dark:text-gray-100 midnight:text-gray-200">{predictedTotalCredits.toFixed(1)}</p>
-                </div>
+                <button
+                    type="button"
+                    onClick={() => setShowGradedCredits((prev) => !prev)}
+                    aria-pressed={showGradedCredits}
+                    className="text-left cursor-pointer rounded-lg border border-gray-200 dark:border-slate-700 midnight:border-gray-800 p-3 transition-colors hover:bg-gray-50 dark:hover:bg-slate-700/50 midnight:hover:bg-gray-900"
+                >
+                    <p className="text-xs text-gray-600 dark:text-gray-300 midnight:text-gray-400">
+                        {showGradedCredits ? "Current Graded Credits" : "Current Credits"}
+                    </p>
+                    <p className="text-xl font-bold text-gray-900 dark:text-gray-100 midnight:text-gray-200">
+                        {(showGradedCredits ? current.graded : currentCredits).toFixed(1)}
+                    </p>
+                </button>
+                <button
+                    type="button"
+                    onClick={() => setShowGradedCredits((prev) => !prev)}
+                    aria-pressed={showGradedCredits}
+                    className="text-left cursor-pointer rounded-lg border border-gray-200 dark:border-slate-700 midnight:border-gray-800 p-3 transition-colors hover:bg-gray-50 dark:hover:bg-slate-700/50 midnight:hover:bg-gray-900"
+                >
+                    <p className="text-xs text-gray-600 dark:text-gray-300 midnight:text-gray-400">
+                        {showGradedCredits ? "Predicted Graded Credits" : "Predicted Credits"}
+                    </p>
+                    <p className="text-xl font-bold text-gray-900 dark:text-gray-100 midnight:text-gray-200">
+                        {(showGradedCredits ? predicted.graded : predictedTotalCredits).toFixed(1)}
+                    </p>
+                </button>
                 <div className="rounded-lg border border-gray-200 dark:border-slate-700 midnight:border-gray-800 p-3">
                     <p className="text-xs text-gray-600 dark:text-gray-300 midnight:text-gray-400">Predicted GPA</p>
                     <p className="text-xl font-bold text-gray-900 dark:text-gray-100 midnight:text-gray-200">{predictedGpa.toFixed(2)}</p>
@@ -277,45 +318,44 @@ export default function CGPAPredictor({ data, attendance, CGPA }) {
                                 </p>
                             </div>
 
-                            <div className="flex items-center gap-2 mt-auto">
-                                <label htmlFor={`grade-${key}`} className="text-sm text-gray-700 dark:text-gray-300 midnight:text-gray-300">
-                                    Grade
-                                </label>
-                                <select
-                                    id={`grade-${key}`}
-                                    value={selectedGrade}
-                                    onChange={(e) => {
-                                        const value = e.target.value;
-                                        setPredictedGrades((prev) => ({
-                                            ...prev,
-                                            [key]: value
-                                        }));
-                                    }}
-                                    className="rounded-md border border-gray-300 dark:border-slate-600 midnight:border-gray-700 bg-white dark:bg-slate-900 midnight:bg-black px-3 py-1.5 text-sm text-gray-900 dark:text-gray-100 midnight:text-gray-100 disabled:cursor-not-allowed disabled:bg-gray-200 disabled:text-gray-500 dark:disabled:bg-slate-800 dark:disabled:text-gray-400 midnight:disabled:bg-gray-900 midnight:disabled:text-gray-500"
-                                >
-                                    <option value="S">S (10)</option>
-                                    <option value="A">A (9)</option>
-                                    <option value="B">B (8)</option>
-                                    <option value="C">C (7)</option>
-                                    <option value="D">D (6)</option>
-                                    <option value="E">E (5)</option>
-                                    <option value="F">F (0)</option>
-                                    <option value="N">N (0)</option>
-                                    <option value="N1">N1 (0)</option>
-                                    <option value="N2">N2 (0)</option>
-                                    <option value="N3">N3 (0)</option>
-                                    <option value="N4">N4 (0)</option>
-                                </select>
-                            </div>
-                            {matchedGrade && !predictedGrades[key] && (
-                                <p className="text-xs text-gray-600 dark:text-gray-400 midnight:text-gray-400">
-                                    Already counted in grade: {matchedGrade}
-                                </p>
-                            )}
-                            {matchedGrade && predictedGrades[key] && predictedGrades[key] !== matchedGrade && (
-                                <p className="text-xs text-blue-600 dark:text-blue-400 midnight:text-blue-400">
-                                    Overridden from {matchedGrade} to {predictedGrades[key]}
-                                </p>
+                            {course.graded && (
+                                <>
+                                    <div className="flex items-center gap-2 mt-auto">
+                                        <label htmlFor={`grade-${key}`} className="text-sm text-gray-700 dark:text-gray-300 midnight:text-gray-300">
+                                            Grade
+                                        </label>
+                                        <select
+                                            id={`grade-${key}`}
+                                            value={toOption(selectedGrade)}
+                                            onChange={(e) => {
+                                                const value = e.target.value;
+                                                setPredictedGrades((prev) => ({
+                                                    ...prev,
+                                                    [key]: value
+                                                }));
+                                            }}
+                                            className="rounded-md border border-gray-300 dark:border-slate-600 midnight:border-gray-700 bg-white dark:bg-slate-900 midnight:bg-black px-3 py-1.5 text-sm text-gray-900 dark:text-gray-100 midnight:text-gray-100 disabled:cursor-not-allowed disabled:bg-gray-200 disabled:text-gray-500 dark:disabled:bg-slate-800 dark:disabled:text-gray-400 midnight:disabled:bg-gray-900 midnight:disabled:text-gray-500"
+                                        >
+                                            <option value="S">S (10)</option>
+                                            <option value="A">A (9)</option>
+                                            <option value="B">B (8)</option>
+                                            <option value="C">C (7)</option>
+                                            <option value="D">D (6)</option>
+                                            <option value="E">E (5)</option>
+                                            <option value="F">F/N (0)</option>
+                                        </select>
+                                    </div>
+                                    {matchedGrade && toOption(selectedGrade) === toOption(matchedGrade) && (
+                                        <p className="text-xs text-gray-600 dark:text-gray-400 midnight:text-gray-400">
+                                            Already counted in grade: {matchedGrade}
+                                        </p>
+                                    )}
+                                    {matchedGrade && toOption(selectedGrade) !== toOption(matchedGrade) && (
+                                        <p className="text-xs text-blue-600 dark:text-blue-400 midnight:text-blue-400">
+                                            Overridden from {matchedGrade} to {selectedGrade}
+                                        </p>
+                                    )}
+                                </>
                             )}
                         </div>
                     );

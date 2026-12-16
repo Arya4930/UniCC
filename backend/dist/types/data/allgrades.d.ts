@@ -21,11 +21,13 @@ export type GradeItem = {
     courseCode: string;
     courseTitle: string;
     courseType: string;
+    credits?: string;
     grandTotal: string;
     grade: string;
     courseId: string | null;
     details?: GradeBreakdown[] | null;
     range?: GradeRange;
+    graded?: boolean;
 };
 export type SemesterGradeResult = {
     gpa: string | null;
