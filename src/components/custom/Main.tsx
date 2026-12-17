@@ -12,7 +12,7 @@ import demoData from '../../app/demoData.json';
 import { AnimatePresence, motion } from "framer-motion";
 import DomainMigration from "./DomainMigration";
 
-export const API_BASE = process.env.NODE_ENV === "production" ? "https://api-unicc.arya22.dev" : "http://localhost:3000";
+export const API_BASE = process.env.NODE_ENV === "production" ? "https://unicc-api2.arya22.dev" : "http://localhost:3000";
 
 export type settings = {
   decimalValues: boolean;
