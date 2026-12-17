@@ -6,7 +6,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.default = VTOPClient;
 const axios_1 = __importDefault(require("axios"));
 const https_1 = __importDefault(require("https"));
-const agent = new https_1.default.Agent({ rejectUnauthorized: false });
+const agent = new https_1.default.Agent({ rejectUnauthorized: false, keepAlive: true, maxSockets: 200, maxFreeSockets: 100, timeout: 60000 });
 const ChennaiClient = axios_1.default.create({
     baseURL: "https://vtopcc.vit.ac.in",
     headers: {
@@ -15,6 +15,7 @@ const ChennaiClient = axios_1.default.create({
     },
     httpsAgent: agent,
     withCredentials: true,
+    timeout: 90000,
 });
 function VTOPClient() {
     return ChennaiClient;
