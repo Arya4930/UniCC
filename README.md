@@ -134,7 +134,7 @@ Please make sure to read and follow our [Code of Conduct](CODE_OF_CONDUCT.md).
 
 This project is licensed under the [MIT License](LICENSE).
 
-## Contributors
+## Contributors 🤓
 
 [![Arya4930](https://img.shields.io/badge/Arya4930-000?style=for-the-badge&logo=github&logoColor=white)](https://github.com/Arya4930)
 [![DumbTempest](https://img.shields.io/badge/DumbTempest-000?style=for-the-badge&logo=github&logoColor=white)](https://github.com/DumbTempest)
