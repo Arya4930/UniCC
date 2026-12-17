@@ -50,12 +50,12 @@ app.use((req, res, next) => {
     next();
 });
 
-app.use("/api/status", visitorLogger);
+// app.use("/api/status", visitorLogger);
 app.use("/api/status", statusRoutes);
 app.use("/stats", stats);
 app.use("/api/files/fetch", fetchFiles);
 
-app.use("/api", routeLogger);
+// app.use("/api", routeLogger);
 
 app.use("/api/calendar", calendarRoutes);
 app.use("/api/login", loginRoutes);
@@ -89,7 +89,7 @@ app.listen(PORT, async () => {
     setInterval(() => {
         console.log("[VTOP CONNECTIONS]", getVTOPConnectionStats());
     }, 5000);
-    await initDB();
+    // await initDB();
     startCleanupCron();
     await verifyMailer();
     // vitolReminder();

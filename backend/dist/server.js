@@ -27,8 +27,6 @@ const test_1 = __importDefault(require("./routes/notifications/test"));
 const status_2 = __importDefault(require("./routes/notifications/status"));
 const mail_1 = __importDefault(require("./routes/files/mail"));
 const nodemailer_1 = require("./lib/clients/nodemailer");
-const sequalize_1 = require("./lib/clients/sequalize");
-const Logger_1 = require("./lib/Logger");
 const stats_1 = __importDefault(require("./routes/stats"));
 const web_push_1 = __importDefault(require("web-push"));
 const VTOPClient_1 = require("./lib/clients/VTOPClient");
@@ -47,11 +45,11 @@ app.use((req, res, next) => {
     }
     next();
 });
-app.use("/api/status", Logger_1.visitorLogger);
+// app.use("/api/status", visitorLogger);
 app.use("/api/status", status_1.default);
 app.use("/stats", stats_1.default);
 app.use("/api/files/fetch", fetchFiles_1.default);
-app.use("/api", Logger_1.routeLogger);
+// app.use("/api", routeLogger);
 app.use("/api/calendar", calendar_1.default);
 app.use("/api/login", login_1.default);
 app.use("/api/hostel", hostel_1.default);
@@ -78,7 +76,7 @@ app.listen(PORT, async () => {
     setInterval(() => {
         console.log("[VTOP CONNECTIONS]", (0, VTOPClient_1.getVTOPConnectionStats)());
     }, 5000);
-    await (0, sequalize_1.initDB)();
+    // await initDB();
     (0, cleanupExpiredFiles_1.startCleanupCron)();
     await (0, nodemailer_1.verifyMailer)();
     // vitolReminder();
