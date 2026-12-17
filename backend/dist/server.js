@@ -31,6 +31,7 @@ const sequalize_1 = require("./lib/clients/sequalize");
 const Logger_1 = require("./lib/Logger");
 const stats_1 = __importDefault(require("./routes/stats"));
 const web_push_1 = __importDefault(require("web-push"));
+const VTOPClient_1 = require("./lib/clients/VTOPClient");
 // import { vitolReminder } from "./lib/VitolReminder";
 const swagger_1 = require("./lib/clients/swagger");
 const swagger_ui_express_1 = __importDefault(require("swagger-ui-express"));
@@ -74,6 +75,9 @@ const PORT = process.env.PORT || 3000;
 web_push_1.default.setVapidDetails(process.env.VAPID_SUBJECT, process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY, process.env.VAPID_PRIVATE_KEY);
 app.listen(PORT, async () => {
     console.log(`🚀 Express TS server running on port ${PORT}`);
+    setInterval(() => {
+        console.log("[VTOP CONNECTIONS]", (0, VTOPClient_1.getVTOPConnectionStats)());
+    }, 5000);
     await (0, sequalize_1.initDB)();
     (0, cleanupExpiredFiles_1.startCleanupCron)();
     await (0, nodemailer_1.verifyMailer)();

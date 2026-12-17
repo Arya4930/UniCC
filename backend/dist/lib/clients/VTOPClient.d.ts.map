@@ -1,1 +1,1 @@
-{"version":3,"file":"VTOPClient.d.ts","sourceRoot":"","sources":["../../../src/lib/clients/VTOPClient.ts"],"names":[],"mappings":"AAAA,OAAc,EAAE,aAAa,EAAE,MAAM,OAAO,CAAC;AAgB7C,MAAM,CAAC,OAAO,UAAU,UAAU,IAAI,aAAa,CAElD"}
+{"version":3,"file":"VTOPClient.d.ts","sourceRoot":"","sources":["../../../src/lib/clients/VTOPClient.ts"],"names":[],"mappings":"AAAA,OAAc,EAAE,aAAa,EAAE,MAAM,OAAO,CAAC;AAK7C,wBAAgB,sBAAsB;;;;;EAgBrC;AAaD,MAAM,CAAC,OAAO,UAAU,UAAU,IAAI,aAAa,CAElD"}

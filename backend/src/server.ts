@@ -27,6 +27,7 @@ import { initDB } from "./lib/clients/sequalize";
 import { routeLogger, visitorLogger } from "./lib/Logger";
 import stats from "./routes/stats";
 import webpush from 'web-push'
+import { getVTOPConnectionStats } from "./lib/clients/VTOPClient";
 // import { vitolReminder } from "./lib/VitolReminder";
 
 import { swaggerSpec } from "./lib/clients/swagger";
@@ -85,6 +86,9 @@ webpush.setVapidDetails(
 
 app.listen(PORT, async () => {
     console.log(`🚀 Express TS server running on port ${PORT}`);
+    setInterval(() => {
+        console.log("[VTOP CONNECTIONS]", getVTOPConnectionStats());
+    }, 5000);
     await initDB();
     startCleanupCron();
     await verifyMailer();
