@@ -313,7 +313,7 @@ function MakrsModal({ course, labCourse, totals, courseTotal, onClose }) {
           <div className="mt-4 p-4 border rounded text-sm">
             <div className="text-lg font-semibold">Beta feature — Grade prediction</div>
             <p className="mb-2 text-md text-gray-700 dark:text-gray-300 midnight:text-gray-300">
-              Data points: {dataPoints} | Mean: {formatNumber(stats.mean)} / 60 | SD: {formatNumber(stats.sd)}
+              Data points: {dataPoints} | Mean: {formatNumber(stats.mean)} / 100 | SD: {formatNumber(stats.sd)}
             </p>
             {dataPoints > 0 && dataPoints <= 30 && (
               <div className="mt-2 font-medium text-red-600 dark:text-red-400 midnight:text-red-400">
@@ -328,7 +328,7 @@ function MakrsModal({ course, labCourse, totals, courseTotal, onClose }) {
         {stats && (
           <div className="overflow-x-auto mt-6">
             <p className="mb-2 text-sm text-gray-700 dark:text-gray-300 midnight:text-gray-300">
-              Data points: {dataPoints} | Mean: {formatNumber(stats.mean)} / 60 | SD: {formatNumber(stats.sd)}
+              Data points: {dataPoints} | Mean: {formatNumber(stats.mean)} / 100 | SD: {formatNumber(stats.sd)}
             </p>
             <table className="w-full border border-gray-300 dark:border-gray-600 midnight:border-gray-700">
               <thead>
