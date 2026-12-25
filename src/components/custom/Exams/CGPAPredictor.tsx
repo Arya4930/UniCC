@@ -18,17 +18,35 @@ const gradePointMap = {
     N4: 0
 };
 
-export default function CGPAPredictor({ data, attendance, CGPA }) {
+export default function CGPAPredictor({ data, attendance }) {
     const [predictedGrades, setPredictedGrades] = useState({});
     const [extraSemesters, setExtraSemesters] = useState<Array<{ id: number; credits: string; gpa: string }>>([]);
     const [showGradedCredits, setShowGradedCredits] = useState(false);
 
-    const curr = attendance.filter((a) => a.courseTitle !== "").map((a) => ({
-        courseCode: normalizeCourseCode(a.courseCode),
-        courseTitle: a.courseTitle,
-        credits: parseFloat(a.credits) || 0,
-        graded: a.category !== "Non-graded Core Requirement"
-    }));
+    type CurrentCourse = { courseCode: string; courseTitle: string; credits: number; graded: boolean };
+
+    // Merge entries that share a course code (e.g. embedded theory + lab) into one course
+    const mergedCourses = attendance
+        .filter((a) => a.courseTitle !== "")
+        .reduce((acc: Record<string, CurrentCourse>, a) => {
+            const code = normalizeCourseCode(a.courseCode);
+            const credits = parseFloat(a.credits) || 0;
+
+            if (acc[code]) {
+                acc[code].credits += credits;
+            } else {
+                const isEmbedded = /embedded/i.test(a.courseType ?? "");
+                acc[code] = {
+                    courseCode: code,
+                    courseTitle: isEmbedded ? `${a.courseTitle} (Embedded)` : a.courseTitle,
+                    credits,
+                    graded: a.category !== "Non-graded Core Requirement"
+                };
+            }
+            return acc;
+        }, {});
+
+    const curr: CurrentCourse[] = Object.values(mergedCourses);
 
     const allSemesterGrades = Object.values(data?.grades || {}) as Array<{
         grades?: Array<{ courseCode?: string; grade?: string; graded?: boolean; credits?: string | number }>
@@ -51,78 +69,91 @@ export default function CGPAPredictor({ data, attendance, CGPA }) {
 
     const isFailGrade = (grade) => grade === "F" || grade?.startsWith("N");
     const toOption = (grade) => isFailGrade(grade) ? "F" : grade;
-    const isGraded = (grade) => gradePointMap[grade] !== undefined; // counts towards GPA
-    const isEarned = (grade) => grade === "P" || (isGraded(grade) && !isFailGrade(grade));
     const getGradePoint = (grade) => gradePointMap[grade] ?? 0;
-    const getRank = (grade) => isEarned(grade) ? 1 + getGradePoint(grade) : 0;
+    const getRank = (grade) => isFailGrade(grade) ? 0 : 1 + getGradePoint(grade);
 
-    // What a single course adds to each total
-    const getContribution = (grade, credits) => ({
-        earned: isEarned(grade) ? credits : 0,
-        graded: isGraded(grade) ? credits : 0,      // includes failed credits
-        points: credits * getGradePoint(grade)
-    });
+    const getContribution = ({ grade, credits, graded }) => {
+        const countsInGpa = graded && gradePointMap[grade] !== undefined;
+        return {
+            earned: isFailGrade(grade) ? 0 : credits,
+            graded: countsInGpa ? credits : 0,
+            points: countsInGpa ? credits * getGradePoint(grade) : 0
+        };
+    };
 
-    const history = allSemesterGrades
-        .flatMap((semester) => semester?.grades || [])
-        .reduce((pool, course) => {
+    const getCurrSemesterId = () => {
+        try {
+            return JSON.parse(localStorage.getItem("settings") || "{}").currSemesterID ?? null;
+        } catch {
+            return null;
+        }
+    };
+    const currSemesterId = getCurrSemesterId();
+
+    const currentCodes = new Set(curr.map((c) => c.courseCode));
+    const semesterEntries = Object.entries(data?.grades || {}) as Array<[string, {
+        grades?: Array<{ courseCode?: string; grade?: string; graded?: boolean; credits?: string | number }>
+    } | null]>;
+
+    type Attempt = { grade: string; credits: number; graded: boolean };
+    const history: Record<string, Attempt> = {};    // everything before this semester
+    const published: Record<string, Attempt> = {};  // this semester's grades, if already out
+
+    semesterEntries.forEach(([key, semester]) => {
+        (semester?.grades || []).forEach((course) => {
             const code = normalizeCourseCode(course.courseCode);
             const { grade } = course;
-            if (!code || !grade) return pool;
+            if (!code || !grade) return;
 
+            const attempt = {
+                grade,
+                credits: getNumberInputValue(course.credits),
+                graded: course.graded !== false
+            };
+            const pool = key === currSemesterId && currentCodes.has(code) ? published : history;
             if (!pool[code] || getRank(grade) >= getRank(pool[code].grade)) {
-                pool[code] = {
-                    grade,
-                    credits: getNumberInputValue(course.credits),
-                    graded: course.graded !== false
-                };
+                pool[code] = attempt;
             }
-            return pool;
-        }, {} as Record<string, { grade: string; credits: number; graded: boolean }>);
+        });
+    });
 
     const gradePool = Object.fromEntries(
-        Object.entries(history).map(([code, course]) => [code, course.grade])
+        Object.entries(published).map(([code, attempt]) => [code, attempt.grade])
     );
 
-    const current = Object.values(history).reduce((total, course) => {
-        const c = getContribution(course.grade, course.credits);
-        return {
-            earned: total.earned + c.earned,
-            graded: total.graded + c.graded,
-            points: total.points + c.points
-        };
-    }, { earned: 0, graded: 0, points: 0 });
+    const current = { earned: 0, graded: 0, points: 0 };
+    Object.values(history).forEach((course) => {
+        const c = getContribution(course);
+        current.earned += c.earned;
+        current.graded += c.graded;
+        current.points += c.points;
+    });
 
     const currentCredits = current.earned;
     const currentCgpa = current.graded > 0 ? current.points / current.graded : 0;
     const SemestersCompleted = Object.values(data?.grades || {}).filter(Boolean).length;
 
-    // Apply this semester's courses on top of the history
+    // Add this semester on top of the pre-semester totals
     const predicted = { ...current };
     let semesterPoints = 0;
     let semesterCredits = 0;
 
     curr.forEach((course, idx) => {
         const key = `${course.courseCode}-${idx}`;
-        const previous = history[course.courseCode];
-        const selectedGrade = predictedGrades[key] || previous?.grade || "A";
-        const credits = course.credits || 0;
-        const next = getContribution(selectedGrade, credits);
+        const grade = predictedGrades[key] || gradePool[course.courseCode] || (course.graded ? "A" : "P");
+        const next = getContribution({ ...course, grade });
 
         semesterPoints += next.points;
         semesterCredits += next.graded;
 
-        // Remove the old attempt so the course isn't counted twice
-        if (previous) {
-            const old = getContribution(previous.grade, previous.credits);
-            predicted.earned -= old.earned;
-            predicted.graded -= old.graded;
-            predicted.points -= old.points;
-        }
+        // A backlog from an earlier semester gets replaced by this attempt
+        const old = history[course.courseCode]
+            ? getContribution(history[course.courseCode])
+            : { earned: 0, graded: 0, points: 0 };
 
-        predicted.earned += next.earned;
-        predicted.graded += next.graded;
-        predicted.points += next.points;
+        predicted.earned += next.earned - old.earned;
+        predicted.graded += next.graded - old.graded;
+        predicted.points += next.points - old.points;
     });
 
     extraSemesters.forEach((semester) => {
@@ -347,7 +378,7 @@ export default function CGPAPredictor({ data, attendance, CGPA }) {
                                     </div>
                                     {matchedGrade && toOption(selectedGrade) === toOption(matchedGrade) && (
                                         <p className="text-xs text-gray-600 dark:text-gray-400 midnight:text-gray-400">
-                                            Already counted in grade: {matchedGrade}
+                                            Published grade: {matchedGrade}
                                         </p>
                                     )}
                                     {matchedGrade && toOption(selectedGrade) !== toOption(matchedGrade) && (
