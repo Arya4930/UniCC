@@ -202,7 +202,8 @@ async function AddClassData(classID, userId, marks) {
         ];
         const updatedClassData = (await classData_1.default.findOneAndUpdate({ classID }, pipeline, {
             upsert: true,
-            new: true,
+            returnDocument: 'after',
+            updatePipeline: true,
         }).lean().exec());
         if (!updatedClassData) {
             throw new Error("Failed to update class statistics");

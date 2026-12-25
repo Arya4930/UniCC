@@ -213,7 +213,8 @@ export default async function AddClassData(classID: string, userId: string, mark
             pipeline,
             {
                 upsert: true,
-                new: true,
+                returnDocument: 'after',
+                updatePipeline: true,
             }
         ).lean().exec()) as Pick<IClassData, "count" | "mean" | "m2"> | null;
 
