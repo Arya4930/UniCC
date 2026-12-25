@@ -169,8 +169,12 @@ router.post("/", async (req, res) => {
                     .filter((_, el) => $$$(el).text().includes("Range of Grades"))
                     .first();
                 if (rangeTable.length) {
-                    const cells = rangeTable.find("tr").eq(2).find("td span");
-                    if (cells.length >= 7) {
+                    const row = rangeTable.find("tr").eq(2);
+                    const tds = row.find("td");
+                    const cells = row.find("td span");
+                    if (tds.length >= 11 && cells.length >= 8) {
+                        grade.mean = Number(parseFloat($$$(tds[2]).text().trim()).toFixed(4));
+                        grade.sd = Number(parseFloat($$$(tds[3]).text().trim()).toFixed(4));
                         grade.range = {
                             S: $$$(cells[0]).text().trim(),
                             A: $$$(cells[2]).text().trim(),

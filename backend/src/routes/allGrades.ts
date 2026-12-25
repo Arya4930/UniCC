@@ -156,9 +156,14 @@ router.post("/", async (req: Request, res: Response) => {
                     .first();
 
                 if (rangeTable.length) {
-                    const cells = rangeTable.find("tr").eq(2).find("td span");
+                    const row = rangeTable.find("tr").eq(2);
+                    const tds = row.find("td");
+                    const cells = row.find("td span");
 
-                    if (cells.length >= 7) {
+                    if (tds.length >= 11 && cells.length >= 8) {
+                        grade.mean = Number(parseFloat($$$(tds[2]).text().trim()).toFixed(4));
+                        grade.sd = Number(parseFloat($$$(tds[3]).text().trim()).toFixed(4));
+
                         grade.range = {
                             S: $$$(cells[0]).text().trim(),
                             A: $$$(cells[2]).text().trim(),
@@ -285,7 +290,7 @@ router.post("/", async (req: Request, res: Response) => {
         const output: GradeResultsMap = {};
         semesters.forEach((semId, i) => {
             const res = resultsArray[i] ?? null;
-            if(res) output[semId] = res;
+            if (res) output[semId] = res;
         });
 
         return res.status(200).json({ grades: output });

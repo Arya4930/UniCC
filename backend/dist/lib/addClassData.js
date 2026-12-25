@@ -28,42 +28,186 @@ async function AddClassData(classID, userId, marks) {
     }
     try {
         await (0, mongodb_1.connectDB)();
-        const existingClassData = await classData_1.default.findOne({ classID });
-        if (!existingClassData) {
-            const newClassData = await classData_1.default.create({
-                classID,
-                includesUsers: [userId],
-                count: 1,
-                mean: marks,
-                m2: 0,
-            });
-            return getStatistics(newClassData);
+        const pipeline = [
+            {
+                $set: {
+                    _alreadyIncluded: {
+                        $in: [
+                            { $literal: userId },
+                            { $ifNull: ['$includesUsers', []] }
+                        ]
+                    },
+                    _oldCount: {
+                        $cond: [
+                            {
+                                $and: [
+                                    { $isNumber: '$count' },
+                                    { $gte: ['$count', 0] }
+                                ]
+                            },
+                            '$count',
+                            { $size: { $ifNull: ['$includesUsers', []] } }
+                        ]
+                    },
+                    _oldMean: {
+                        $ifNull: ['$mean', 0]
+                    },
+                    _oldM2: {
+                        $cond: [
+                            {
+                                $and: [
+                                    { $isNumber: '$m2' },
+                                    { $gte: ['$m2', 0] }
+                                ]
+                            },
+                            '$m2',
+                            {
+                                $multiply: [
+                                    {
+                                        $pow: [
+                                            { $ifNull: ['$sd', 0] },
+                                            2
+                                        ]
+                                    },
+                                    {
+                                        $cond: [
+                                            {
+                                                $and: [
+                                                    { $isNumber: '$count' },
+                                                    { $gte: ['$count', 0] }
+                                                ]
+                                            },
+                                            '$count',
+                                            { $size: { $ifNull: ['$includesUsers', []] } }
+                                        ]
+                                    }
+                                ]
+                            }
+                        ]
+                    }
+                }
+            },
+            {
+                $set: {
+                    includesUsers: {
+                        $cond: [
+                            '$_alreadyIncluded',
+                            { $ifNull: ['$includesUsers', []] },
+                            {
+                                $concatArrays: [
+                                    { $ifNull: ['$includesUsers', []] },
+                                    [{ $literal: userId }]
+                                ]
+                            }
+                        ]
+                    },
+                    count: {
+                        $cond: [
+                            '$_alreadyIncluded',
+                            '$_oldCount',
+                            { $add: ['$_oldCount', 1] }
+                        ]
+                    },
+                    mean: {
+                        $cond: [
+                            '$_alreadyIncluded',
+                            '$_oldMean',
+                            {
+                                $let: {
+                                    vars: {
+                                        delta: {
+                                            $subtract: [
+                                                { $literal: marks },
+                                                '$_oldMean'
+                                            ]
+                                        },
+                                        newCount: {
+                                            $add: ['$_oldCount', 1]
+                                        }
+                                    },
+                                    in: {
+                                        $add: [
+                                            '$_oldMean',
+                                            { $divide: ['$$delta', '$$newCount'] }
+                                        ]
+                                    }
+                                }
+                            }
+                        ]
+                    },
+                    m2: {
+                        $cond: [
+                            '$_alreadyIncluded',
+                            '$_oldM2',
+                            {
+                                $let: {
+                                    vars: {
+                                        delta: {
+                                            $subtract: [
+                                                { $literal: marks },
+                                                '$_oldMean'
+                                            ]
+                                        },
+                                        newCount: {
+                                            $add: ['$_oldCount', 1]
+                                        }
+                                    },
+                                    in: {
+                                        $let: {
+                                            vars: {
+                                                newMean: {
+                                                    $add: [
+                                                        '$_oldMean',
+                                                        {
+                                                            $divide: [
+                                                                '$$delta',
+                                                                '$$newCount'
+                                                            ]
+                                                        }
+                                                    ]
+                                                }
+                                            },
+                                            in: {
+                                                $add: [
+                                                    '$_oldM2',
+                                                    {
+                                                        $multiply: [
+                                                            '$$delta',
+                                                            {
+                                                                $subtract: [
+                                                                    { $literal: marks },
+                                                                    '$$newMean'
+                                                                ]
+                                                            }
+                                                        ]
+                                                    }
+                                                ]
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        ]
+                    }
+                }
+            },
+            {
+                $unset: [
+                    '_alreadyIncluded',
+                    '_oldCount',
+                    '_oldMean',
+                    '_oldM2'
+                ]
+            }
+        ];
+        const updatedClassData = (await classData_1.default.findOneAndUpdate({ classID }, pipeline, {
+            upsert: true,
+            new: true,
+        }).lean().exec());
+        if (!updatedClassData) {
+            throw new Error("Failed to update class statistics");
         }
-        // Prevent duplicate users from mutating class statistics.
-        if (existingClassData.includesUsers.includes(userId)) {
-            return getStatistics(existingClassData);
-        }
-        const legacyExistingClassData = existingClassData;
-        // Backfill count/m2 for records created before the Welford refactor.
-        if (!Number.isFinite(existingClassData.count) || existingClassData.count < 0) {
-            existingClassData.count = existingClassData.includesUsers.length;
-        }
-        if (!Number.isFinite(existingClassData.m2) || existingClassData.m2 < 0) {
-            const legacySd = Number.isFinite(legacyExistingClassData.sd) ? legacyExistingClassData.sd : 0;
-            existingClassData.m2 = ((legacySd || 0) ** 2) * existingClassData.count;
-        }
-        const oldCount = existingClassData.count;
-        const newCount = oldCount + 1;
-        // Welford's online update keeps running mean/variance numerically stable.
-        const delta = marks - existingClassData.mean;
-        const updatedMean = existingClassData.mean + delta / newCount;
-        const delta2 = marks - updatedMean;
-        const updatedM2 = existingClassData.m2 + delta * delta2;
-        existingClassData.includesUsers.push(userId);
-        existingClassData.count = newCount;
-        existingClassData.mean = updatedMean;
-        existingClassData.m2 = updatedM2;
-        await existingClassData.save();
+        return getStatistics(updatedClassData);
     }
     catch (error) {
         throw new Error(`Failed to add class data for classID "${classID}": ${error instanceof Error ? error.message : 'Unknown error'}`);

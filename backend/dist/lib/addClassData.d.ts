@@ -4,6 +4,6 @@ export interface IClassStatistics {
     sd: number;
     count: number;
 }
-export default function AddClassData(classID: string, userId: string, marks: number): Promise<IClassStatistics | undefined>;
+export default function AddClassData(classID: string, userId: string, marks: number): Promise<IClassStatistics>;
 export declare const fetchClassStatistics: (classID: string) => Promise<IClassStatistics>;
 //# sourceMappingURL=addClassData.d.ts.map

@@ -30,6 +30,8 @@ export type GradeItem = {
     details?: GradeBreakdown[] | null;
     range?: GradeRange;
     graded?: boolean;
+    mean?: number;
+    sd?: number;
 };
 
 export type SemesterGradeResult = {
