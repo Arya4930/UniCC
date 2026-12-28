@@ -12,7 +12,7 @@ import demoData from '../../app/demoData.json';
 import { AnimatePresence, motion } from "framer-motion";
 import DomainMigration from "./DomainMigration";
 
-export const API_BASE = process.env.NODE_ENV === "production" ? process.env.API_PUBLIC_BASE : "http://localhost:3000";
+export const API_BASE = process.env.NODE_ENV === "production" ? process.env.NEXT_PUBLIC_API_BASE : "http://localhost:3000";
 
 export type settings = {
   decimalValues: boolean;
