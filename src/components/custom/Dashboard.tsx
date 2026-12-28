@@ -430,7 +430,7 @@ export default function DashboardContent({
             {HostelActiveSubTab === "leave" && <LeaveDisplay leaveData={hostelData.leaveHistory} handleHostelDetailsFetch={handleHostelDetailsFetch} />}
           </div>
         )}
-        <Chepu />
+        {/* <Chepu /> */}
       </div>
     </div>
   );
