@@ -4,6 +4,7 @@ import { X } from "lucide-react";
 import { CircularProgressbar, buildStyles } from "react-circular-progressbar";
 import Image from "next/image";
 import { API_BASE } from "../Main";
+import { LOW_DATA_POINTS, getDataPoints, getGradeBoundaries } from "@/lib/gradePrediction";
 
 const formatNumber = (num) => {
   const numericValue = Number(num);
@@ -197,7 +198,7 @@ function MakrsModal({ course, labCourse, totals, courseTotal, onClose }) {
     fetchStats();
   }, [course.classNbr]);
 
-  const dataPoints = stats ? (stats.dataPoints ?? stats.count ?? 0) : 0;
+  const dataPoints = getDataPoints(stats);
 
   return (
     <div data-scrollable className="fixed inset-0 flex items-center justify-center bg-black/40 backdrop-blur-sm z-50">
@@ -315,7 +316,7 @@ function MakrsModal({ course, labCourse, totals, courseTotal, onClose }) {
             <p className="mb-2 text-md text-gray-700 dark:text-gray-300 midnight:text-gray-300">
               Data points: {dataPoints} | Mean: {formatNumber(stats.mean)} / 100 | SD: {formatNumber(stats.sd)}
             </p>
-            {dataPoints > 0 && dataPoints <= 30 && (
+            {dataPoints > 0 && dataPoints <= LOW_DATA_POINTS && (
               <div className="mt-2 font-medium text-red-600 dark:text-red-400 midnight:text-red-400">
                 Warning: Very low data samples ({dataPoints}). Predictions may be unreliable.
               </div>
@@ -354,15 +355,7 @@ function MakrsModal({ course, labCourse, totals, courseTotal, onClose }) {
 
               <tbody>
                 {(() => {
-                  const mean = stats.mean || 0;
-                  const sd = stats.sd || 0;
-
-                  const sBoundary = Math.min(Math.max(Math.round(mean + 1.5 * sd), 80), 100);
-                  const aLower = Math.round(mean + 0.5 * sd);
-                  const bLower = Math.round(mean - 0.5 * sd);
-                  const cLower = Math.round(mean - 1.0 * sd);
-                  const dLower = Math.round(mean - 1.5 * sd);
-                  const eLower = Math.min(Math.round(mean - 2.0 * sd), 50);
+                  const { S: sBoundary, A: aLower, B: bLower, C: cLower, D: dLower, E: eLower } = getGradeBoundaries(stats);
 
                   return (
                     <tr>

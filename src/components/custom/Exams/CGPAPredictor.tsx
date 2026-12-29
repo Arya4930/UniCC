@@ -1,6 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
+import { API_BASE } from "../Main";
+import { LOW_DATA_POINTS, getDataPoints, getFinalMark, predictGrade } from "@/lib/gradePrediction";
+import type { ClassStats, FinalMark } from "@/lib/gradePrediction";
+import type { CourseItem } from "@/types/data/marks";
 
 const normalizeCourseCode = (courseCode) => courseCode?.slice(0, 8) ?? "";
 const gradePointMap = {
@@ -18,10 +22,62 @@ const gradePointMap = {
     N4: 0
 };
 
-export default function CGPAPredictor({ data, attendance }) {
+const getFinalMarks = (marks: CourseItem[] = []) => {
+    const components: Record<string, CourseItem[]> = {};
+    marks.forEach((course) => {
+        (components[normalizeCourseCode(course.courseCode)] ??= []).push(course);
+    });
+
+    const finalMarks: Record<string, FinalMark> = {};
+    Object.entries(components).forEach(([code, courses]) => {
+        const finalMark = getFinalMark(courses);
+        if (finalMark) finalMarks[code] = finalMark;
+    });
+    return finalMarks;
+};
+
+export default function CGPAPredictor({ data, attendance, marks }) {
     const [predictedGrades, setPredictedGrades] = useState({});
     const [extraSemesters, setExtraSemesters] = useState<Array<{ id: number; credits: string; gpa: string }>>([]);
     const [showGradedCredits, setShowGradedCredits] = useState(false);
+    // undefined = still loading, null = no statistics available for the class
+    const [classStats, setClassStats] = useState<Record<string, ClassStats | null>>({});
+
+    const finalMarks = getFinalMarks(marks);
+    const classIds = Object.values(finalMarks).map((m) => m.classNbr).join(",");
+
+    useEffect(() => {
+        if (!classIds) return;
+        const controller = new AbortController();
+
+        classIds.split(",").forEach(async (classId) => {
+            let stats: ClassStats | null = null;
+            try {
+                const response = await fetch(
+                    `${API_BASE}/api/attendance/marks?classId=${encodeURIComponent(classId)}`,
+                    { signal: controller.signal }
+                );
+                if (response.ok) stats = await response.json();
+            } catch (error) {
+                if (!controller.signal.aborted) console.error("Error fetching class statistics:", error);
+            }
+            if (!controller.signal.aborted) setClassStats((prev) => ({ ...prev, [classId]: stats }));
+        });
+
+        return () => controller.abort();
+    }, [classIds]);
+
+    const getEstimate = (courseCode: string) => {
+        const finalMark = finalMarks[courseCode];
+        if (!finalMark) return null;
+        const stats = classStats[finalMark.classNbr];
+        return {
+            loading: stats === undefined,
+            grade: predictGrade(finalMark.mark, stats),
+            mark: finalMark.mark,
+            dataPoints: getDataPoints(stats)
+        };
+    };
 
     type CurrentCourse = { courseCode: string; courseTitle: string; credits: number; graded: boolean };
 
@@ -140,7 +196,7 @@ export default function CGPAPredictor({ data, attendance }) {
 
     curr.forEach((course, idx) => {
         const key = `${course.courseCode}-${idx}`;
-        const grade = predictedGrades[key] || gradePool[course.courseCode] || (course.graded ? "A" : "P");
+        const grade = predictedGrades[key] || gradePool[course.courseCode] || (course.graded ? getEstimate(course.courseCode)?.grade || "A" : "P");
         const next = getContribution({ ...course, grade });
 
         semesterPoints += next.points;
@@ -328,7 +384,8 @@ export default function CGPAPredictor({ data, attendance }) {
                 {curr.map((course, idx) => {
                     const key = `${course.courseCode}-${idx}`;
                     const matchedGrade = gradePool[normalizeCourseCode(course.courseCode)];
-                    const selectedGrade = predictedGrades[key] || matchedGrade || "A";
+                    const estimate = matchedGrade ? null : getEstimate(course.courseCode);
+                    const selectedGrade = predictedGrades[key] || matchedGrade || estimate?.grade || "A";
                     return (
                         <div
                             key={key}
@@ -376,6 +433,19 @@ export default function CGPAPredictor({ data, attendance }) {
                                             <option value="F">F/N (0)</option>
                                         </select>
                                     </div>
+                                    {estimate?.loading && (
+                                        <p className="text-xs text-gray-600 dark:text-gray-400 midnight:text-gray-400">
+                                            Estimating grade from class data...
+                                        </p>
+                                    )}
+                                    {estimate?.grade && (
+                                        <p className={`text-xs ${estimate.dataPoints <= LOW_DATA_POINTS
+                                            ? "text-red-600 dark:text-red-400 midnight:text-red-400"
+                                            : "text-gray-600 dark:text-gray-400 midnight:text-gray-400"
+                                            }`}>
+                                            Estimated grade: {estimate.grade} ({estimate.mark}/100, {estimate.dataPoints} datapoints{estimate.dataPoints <= LOW_DATA_POINTS ? ", may be unreliable" : ""})
+                                        </p>
+                                    )}
                                     {matchedGrade && toOption(selectedGrade) === toOption(matchedGrade) && (
                                         <p className="text-xs text-gray-600 dark:text-gray-400 midnight:text-gray-400">
                                             Published grade: {matchedGrade}

@@ -5,7 +5,7 @@ import { X, RefreshCcw } from "lucide-react";
 import NoContentFound from "../NoContentFound";
 import CGPAPredictor from "./CGPAPredictor";
 
-export default function AllGradesDisplay({ data, handleAllGradesFetch, CGPA, attendance }) {
+export default function AllGradesDisplay({ data, handleAllGradesFetch, CGPA, attendance, marks }) {
     if (!data || !data.grades) {
         return (
             <div>
@@ -245,6 +245,7 @@ export default function AllGradesDisplay({ data, handleAllGradesFetch, CGPA, att
                 <CGPAPredictor
                     data={data}
                     attendance={attendance}
+                    marks={marks}
                     CGPA={CGPA}
                 />
             )}
