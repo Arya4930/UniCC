@@ -8,7 +8,9 @@ import OverallAttendancePredictor from "./overallAttendancePredictor";
 import { Button } from "@/components/ui/button";
 import { X, BadgeQuestionMark, Calendar, FingerprintIcon } from "lucide-react";
 import TimetableGrid from "./TimetableGrid";
-import type { BioMetricItem } from "../../../types/data/attendance";
+import type { attendanceItem, BioMetricItem } from "../../../types/data/attendance";
+import type { CalendarResult } from "@/types/data/semTT";
+import { getBiometricSlots, getBiometricSubject, parseSlotTime } from "./biometricSubject";
 
 export default function AttendanceTabs({ data, activeDay, setActiveDay, calendars, decimalValues }) {
   const days = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"];
@@ -43,17 +45,11 @@ export default function AttendanceTabs({ data, activeDay, setActiveDay, calendar
     });
   });
 
-  function parseTime(timeStr) {
-    let [h, m] = timeStr.trim().split(":").map(Number);
-    if (h < 8) h += 12;
-    return h * 60 + m;
-  }
-
   function getTimeRange(time) {
     const [start, end] = time.split("-").map((t) => t.trim());
     return {
-      start: parseTime(start),
-      end: parseTime(end),
+      start: parseSlotTime(start),
+      end: parseSlotTime(end),
     };
   }
 
@@ -101,8 +97,8 @@ export default function AttendanceTabs({ data, activeDay, setActiveDay, calendar
     }
 
     merged.sort((a, b) => {
-      const startA = parseTime(a.time.split("-")[0]);
-      const startB = parseTime(b.time.split("-")[0]);
+      const startA = parseSlotTime(a.time.split("-")[0]);
+      const startB = parseSlotTime(b.time.split("-")[0]);
       return startA - startB;
     });
 
@@ -268,7 +264,7 @@ export default function AttendanceTabs({ data, activeDay, setActiveDay, calendar
               <X size={22} className="text-gray-700 dark:text-gray-200 midnight:text-gray-200" />
             </Button>
 
-            <BiometricData biometricData={data.BioMetricData} />
+            <BiometricData biometricData={data.BioMetricData} courses={data.attendance} calendars={results} />
           </div>
         </div>
       )}
@@ -276,7 +272,11 @@ export default function AttendanceTabs({ data, activeDay, setActiveDay, calendar
   );
 }
 
-function BiometricData({ biometricData }: { biometricData: BioMetricItem[] }) {
+function BiometricData({ biometricData, courses, calendars }: {
+  biometricData?: BioMetricItem[];
+  courses: attendanceItem[];
+  calendars: CalendarResult[];
+}) {
   useEffect(() => {
     document.body.style.overflow = "hidden";
     return () => {
@@ -317,44 +317,58 @@ function BiometricData({ biometricData }: { biometricData: BioMetricItem[] }) {
         Biometric Attendance ( Last 7 Days )
       </h2>
 
-      {biometricData.map((day, idx) => (
-        <div key={idx} className="overflow-x-auto">
-          <div className="py-2 font-semibold text-gray-800 bg-gray-200 dark:bg-gray-800 dark:text-gray-100 midnight:bg-black midnight:text-gray-100">
-            {day.date}
-          </div>
-
-          {day.biometric.length === 0 ? (
-            <div className="p-4 text-center text-sm text-gray-500 dark:text-gray-400 midnight:text-gray-400">
-              No punches recorded.
+      {biometricData.map((day, idx) => {
+        const slots = getBiometricSlots(day.date, calendars);
+        return (
+          <div key={idx} className="overflow-x-auto">
+            <div className="py-2 font-semibold text-gray-800 bg-gray-200 dark:bg-gray-800 dark:text-gray-100 midnight:bg-black midnight:text-gray-100">
+              {day.date}
             </div>
-          ) : (
-            <table data-scrollable className="border-collapse w-full text-center text-sm">
-              <tbody>
-                {day.biometric.map((punch, i) => (
-                  <tr
-                    key={i}
-                    className="text-gray-800 dark:text-gray-200 midnight:text-gray-200"
-                  >
-                    <td className="border border-gray-300 dark:border-gray-700 midnight:border-gray-800 px-3 py-2 font-medium whitespace-nowrap">
-                      {punch.venue}
-                    </td>
 
-                    <td className="border border-gray-300 dark:border-gray-700 midnight:border-gray-800 px-3 py-2">
-                      {punch.time}
-                    </td>
+            {day.biometric.length === 0 ? (
+              <div className="p-4 text-center text-sm text-gray-500 dark:text-gray-400 midnight:text-gray-400">
+                No punches recorded.
+              </div>
+            ) : (
+              <table data-scrollable className="table-fixed border-collapse w-full text-center text-sm">
+                <colgroup>
+                  <col className="w-[44%]" />
+                  <col className="w-[32%]" />
+                  <col className="w-[24%]" />
+                </colgroup>
+                <tbody>
+                  {day.biometric.map((punch, i) => {
+                    const subject = getBiometricSubject(punch, courses, slots);
+                    return (
+                      <tr
+                        key={i}
+                        className="text-gray-800 dark:text-gray-200 midnight:text-gray-200"
+                      >
+                        <td className="border border-gray-300 dark:border-gray-700 midnight:border-gray-800 px-2 py-2 text-left break-words sm:px-3">
+                          {subject && <div className="font-medium">{subject}</div>}
+                          <div className={subject ? "mt-0.5 text-xs text-gray-600 dark:text-gray-400 midnight:text-gray-400" : "font-medium"}>
+                            {punch.venue}
+                          </div>
+                        </td>
 
-                    <td className="border border-gray-300 dark:border-gray-700 midnight:border-gray-800 px-3 py-2">
-                      <span className={getStatusColor(punch.status)}>
-                        {punch.status}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
+                        <td className="border border-gray-300 dark:border-gray-700 midnight:border-gray-800 px-1.5 py-2 break-words sm:px-3">
+                          {punch.time}
+                        </td>
+
+                        <td className="border border-gray-300 dark:border-gray-700 midnight:border-gray-800 px-1.5 py-2 break-words sm:px-3">
+                          <span className={`${getStatusColor(punch.status)} ${punch.status.length > 16 ? "text-xs sm:text-sm" : ""}`}>
+                            {punch.status}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
               </tbody>
             </table>
-          )}
-        </div>
-      ))}
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }

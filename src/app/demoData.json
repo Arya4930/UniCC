@@ -601,6 +601,24 @@
     },
     "attendance": {
         "semester": "CH20252605",
+        "BioMetricData": [
+            {
+                "date": "18-Dec-2025",
+                "biometric": [
+                    { "venue": "AB1-209", "time": "18-Dec-2025 08:08:04", "status": "Posted" },
+                    { "venue": "AB3-403", "time": "18-Dec-2025 10:02:41", "status": "Posted" },
+                    { "venue": "AB3-107", "time": "18-Dec-2025 15:04:06", "status": "Posted" },
+                    { "venue": "AB3-107", "time": "18-Dec-2025 16:51:23", "status": "Posted" }
+                ]
+            },
+            {
+                "date": "13-Dec-2025",
+                "biometric": [
+                    { "venue": "AB1-209", "time": "13-Dec-2025 08:05:00", "status": "Posted" },
+                    { "venue": "AB3-108", "time": "13-Dec-2025 10:50:40", "status": "Punched outside Attendance Hours" }
+                ]
+            }
+        ],
         "attendance": [
             {
                 "slNo": "1",
