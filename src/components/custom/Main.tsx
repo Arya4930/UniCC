@@ -28,14 +28,14 @@ export type settings = {
   }
 }
 
-type IDs = {
+export type IDs = {
   VtopUsername: string;
   VtopPassword: string;
   MoodleUsername: string;
   MoodlePassword: string;
 }
 
-const defaultSettings: settings = {
+export const defaultSettings: settings = {
   decimalValues: false,
   CGPAHidden: false,
   attendancePercentageOrString: "percentage",
@@ -49,7 +49,7 @@ const defaultSettings: settings = {
   }
 };
 
-const defaultIDs: IDs = {
+export const defaultIDs: IDs = {
   VtopUsername: "",
   VtopPassword: "",
   MoodleUsername: "",
@@ -384,30 +384,50 @@ export default function LoginPage() {
       if (moodleUsername && moodlePassword) {
         tasks.push(
           (async () => {
-            const res = await fetch(`${API_BASE}/api/lms-data`, {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                username: moodleUsername,
-                pass: moodlePassword,
-              }),
-            });
+            try {
+              const res = await fetch(`${API_BASE}/api/lms-data`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  username: moodleUsername,
+                  pass: moodlePassword,
+                }),
+              });
 
-            const moodleData = await res.json();
-            const prevData = JSON.parse(localStorage.getItem("moodleData") || "[]");
+              if (!res.ok) throw new Error(`HTTP ${res.status}`);
 
-            const merged = moodleData.map(item => {
-              const prevItem = prevData.find(p => p.url === item.url);
-              return {
-                ...item,
-                hidden: prevItem?.hidden ?? false,
-              };
-            });
+              const moodleData = await res.json();
 
-            setMoodleData(merged);
-            localStorage.setItem("moodleData", JSON.stringify(merged));
-            setMessage(prev => prev + "\n✅ Moodle data fetched");
-            setProgressBar(prev => prev + 20);
+              if (!Array.isArray(moodleData)) {
+                throw new Error("Invalid Moodle response");
+              }
+
+              const prevData = JSON.parse(
+                localStorage.getItem("moodleData") || "[]"
+              );
+
+              const merged = moodleData.map(item => {
+                const prevItem = prevData.find(p => p.url === item.url);
+                return {
+                  ...item,
+                  hidden: prevItem?.hidden ?? false,
+                };
+              });
+
+              setMoodleData(merged);
+              localStorage.setItem("moodleData", JSON.stringify(merged));
+              setMessage(prev => prev + "\n✅ Moodle data fetched");
+              setProgressBar(prev => prev + 20);
+
+            } catch (error) {
+              console.error("Moodle fetch failed:", error);
+              setMessage(prev => prev + "\n⚠️ Moodle data unavailable; keeping previous data.");
+
+              const prevData = JSON.parse(
+                localStorage.getItem("moodleData") || "[]"
+              );
+              setMoodleData(Array.isArray(prevData) ? prevData : []);
+            }
           })()
         );
       }
